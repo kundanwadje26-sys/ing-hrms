@@ -1,0 +1,14 @@
+{
+  "name": "ING Multitech HRMS",
+  "short_name": "ING HRMS",
+  "description": "Attendance, leave and payroll for ING Multitech Group",
+  "start_url": "./#dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101418",
+  "theme_color": "#101418",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
