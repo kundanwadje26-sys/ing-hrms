@@ -10,7 +10,8 @@ Employee management, attendance and payroll for **ING Multitech Group**. It work
 
 | # | Feature | Where |
 |---|---------|-------|
-| 1 | Employee registration and profiles (personal, work, salary, PF/ESIC/PAN, bank, leave balance) | **Employees** |
+| 1 | Employee registration and profiles (personal, work, salary, PF/ESIC/PAN, bank, leave balance), profile photo (initials until one is added) | **Employees**, **My profile** |
+| 1a | Organisation chart like Microsoft Teams — manager chain, direct reports and colleagues; tap anyone to move around | Tap your photo/initials top-right → **Hierarchy** |
 | 2 | Punch in / out from the phone with GPS position, accuracy, distance from site and geofence check | **Punch** |
 | 3 | Daily attendance and working hours; full day / half day / absent / missed punch worked out automatically; corrections with reason | **Attendance** |
 | 4 | Leave application (CL, SL, EL, unpaid) with manager / HR approval, balances, holiday list | **Leave** |

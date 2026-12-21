@@ -24,6 +24,10 @@
   const dtFmt = iso => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const hrs = h => { h = h || 0; const H = Math.floor(h), M = Math.round((h - H) * 60); return M === 60 ? (H + 1) + 'h' : H + 'h' + (M ? ' ' + String(M).padStart(2, '0') + 'm' : ''); };
   const initials = n => String(n || '?').split(' ').map(x => x[0]).slice(0, 2).join('');
+  const avatar = (e, size = '') => {
+    const ph = e && typeof e.photo === 'string' && e.photo.startsWith('data:image/') ? e.photo : '';
+    return `<span class="av${size ? ' ' + size : ''}" aria-hidden="true">${ph ? `<img src="${esc(ph)}" alt="">` : esc(initials(e?.name))}</span>`;
+  };
   const mask = s => s ? '•••• ' + String(s).slice(-4) : '–';
   const haversine = (a, b) => {
     const R = 6371000, t = x => x * Math.PI / 180;
@@ -197,8 +201,16 @@
     for (const n of nav) if (quick.length < 4 && !quick.includes(n.id)) quick.push(n.id);
     const link = n => `<a href="#${n.id}" class="${n.id === r.id ? 'on' : ''}"${n.id === r.id ? ' aria-current="page"' : ''}>${icon(n.ic)}<span>${n.label}</span></a>`;
     app.innerHTML = `<header class="top"><div class="brand"><b>ING</b>Multitech<span>HRMS</span></div>
-      <div class="who"><span class="nm">${esc(me.emp?.name || me.user.username)}</span><span class="role">${ROLE[me.user.role]}</span>
-      <button class="btn sm" data-act="logout">Log out</button></div></header>
+      <div class="who"><span class="role">${ROLE[me.user.role]}</span>
+        <button class="mebtn" data-act="menu" aria-haspopup="true" aria-expanded="false" aria-controls="umenu">${avatar(me.emp || { name: me.user.username }, 'sm')}<span class="nm">${esc(me.emp?.name || me.user.username)}</span></button></div></header>
+      <div class="umenu" id="umenu" hidden role="menu">
+        <div class="row">${avatar(me.emp || { name: me.user.username }, 'lg')}<div><b>${esc(me.emp?.name || me.user.username)}</b>
+          <div class="small muted">${esc(me.emp?.designation || '')}${me.emp ? ' · ' + esc(me.emp.code) : ''}</div><div class="small muted">${ROLE[me.user.role]} access</div></div></div>
+        ${me.emp ? `<button class="mi" data-act="org" data-id="${me.emp.id}" role="menuitem">${icon('users')}Hierarchy</button>
+        <label class="mi" role="menuitem">${icon('user')}Change photo<input type="file" accept="image/*" data-change="photo" data-id="${me.emp.id}" hidden></label>` : ''}
+        <a class="mi" href="#profile" role="menuitem">${icon('gear')}My profile & password</a>
+        <button class="mi" data-act="logout" role="menuitem">${icon('shield')}Log out</button>
+      </div>
       <div class="shell"><nav class="side" aria-label="Main menu">${nav.map(link).join('')}</nav><main id="main"></main></div>
       <nav class="bnav" aria-label="Quick menu">${quick.map(id => link(nav.find(n => n.id === id))).join('')}
         <a href="#" data-act="more">${icon('more')}<span>More</span></a></nav>
@@ -285,6 +297,59 @@
     const adv = can('approveAdvance') ? D().advances.filter(a => a.status === 'Pending' && a.empId !== me.emp?.id).length : 0;
     return { leaves, ot, adv, total: leaves + ot + adv };
   }
+
+  /* ---------- org chart (Teams-style) ---------- */
+  const orgCard = (e, cls = '') => `<button class="oc ${cls}" data-act="org" data-id="${e.id}" title="Show ${esc(e.name)}'s place in the organisation">
+    ${avatar(e)}<span class="ot"><b>${esc(e.name)}</b><small>${esc(e.designation)}</small><small>${esc(e.dept)} · ${esc(siteName(e.siteId))}</small></span></button>`;
+  function orgChart(id) {
+    const all = D().employees.filter(isActive), byId = Object.fromEntries(all.map(e => [e.id, e]));
+    const e = byId[id] || byId[me.emp?.id] || all[0];
+    if (!e) return toast('No employees yet');
+    const chain = [], seen = new Set([e.id]);
+    for (let m = byId[e.managerId]; m && !seen.has(m.id); m = byId[m.managerId]) { chain.unshift(m); seen.add(m.id); }
+    const reports = all.filter(x => x.managerId === e.id).sort((a, b) => a.name.localeCompare(b.name));
+    const peers = e.managerId ? all.filter(x => x.managerId === e.managerId && x.id !== e.id) : [];
+    const html = `<div class="org">
+      ${chain.map(m => orgCard(m) + '<i class="ol"></i>').join('')}
+      ${orgCard(e, 'focus')}
+      ${reports.length ? `<i class="ol"></i><div class="olab">${reports.length} direct report${reports.length > 1 ? 's' : ''}</div><div class="orep">${reports.map(r => orgCard(r)).join('')}</div>` : '<p class="small muted" style="margin:10px 0 0">No direct reports</p>'}
+      ${peers.length ? `<div class="olab mt">Works with (same manager)</div><div class="orep peers">${peers.map(r => orgCard(r)).join('')}</div>` : ''}
+    </div>
+    <div class="row end mt">${me.emp && e.id !== me.emp.id ? `<button class="btn sec sm" data-act="org" data-id="${me.emp.id}">Back to me</button>` : ''}
+      ${can('allEmployees') || canActOn(e) || e.id === me.emp?.id ? `<button class="btn ghost sm" data-act="emp" data-id="${e.id}">Full profile</button>` : ''}</div>`;
+    const m = $('#modal');
+    if (m && m.dataset.org) { m.querySelector('.ob').innerHTML = html; m.firstElementChild.scrollTop = 0; return; }
+    const md = modal('Organisation chart', `<p class="small muted" style="margin:-6px 0 12px">Tap anyone to see their manager and team.</p><div class="ob">${html}</div>`, true);
+    md.dataset.org = '1';
+  }
+  function toggleMenu(open) {
+    const m = $('#umenu'), b = $('.mebtn');
+    if (!m) return;
+    m.hidden = open === undefined ? !m.hidden : !open;
+    b && b.setAttribute('aria-expanded', String(!m.hidden));
+  }
+  // shrink and centre-crop a photo to 192 x 192 JPEG (about 10-20 KB) before saving
+  function readPhoto(file) {
+    return new Promise((res, rej) => {
+      if (!file || !/^image\//.test(file.type)) return rej(new Error('Please choose a photo (JPG or PNG)'));
+      if (file.size > 15 * 1024 * 1024) return rej(new Error('That photo is larger than 15 MB'));
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const S = 192, c = document.createElement('canvas'), k = Math.min(img.width, img.height);
+        c.width = c.height = S;
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, S, S);
+        g.drawImage(img, (img.width - k) / 2, (img.height - k) / 2, k, k, 0, 0, S, S);
+        URL.revokeObjectURL(url);
+        res(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Could not read that image')); };
+      img.src = url;
+    });
+  }
+  const canEditPhoto = e => e && (e.id === me.emp?.id || can('editEmployees'));
+  const photoControls = e => canEditPhoto(e) ? `<div class="row"><label class="btn sec sm" style="cursor:pointer">${e.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-change="photo" data-id="${e.id}" hidden></label>
+    ${e.photo ? `<button class="btn ghost sm" data-act="photodel" data-id="${e.id}">Remove photo</button>` : ''}</div>` : '';
 
   /* =================== VIEWS =================== */
   const VIEWS = {};
@@ -598,7 +663,7 @@
     } else if (S.tab === 'approve') {
       const recent = D().leaves.filter(l => l.status !== 'Pending' && canActOn(empById(l.empId))).slice(-10).reverse();
       h += pend.length ? `<div class="grid g2">${pend.map(l => { const e = empById(l.empId); return `<div class="card grid">
-        <div class="row"><div class="av">${esc(initials(e.name))}</div><div><b>${esc(e.name)}</b><div class="small muted">${esc(e.designation)} · ${esc(projName(e.projectId))}</div></div></div>
+        <div class="row">${avatar(e)}<div><b>${esc(e.name)}</b><div class="small muted">${esc(e.designation)} · ${esc(projName(e.projectId))}</div></div></div>
         <div><b>${esc(l.type)}${l.half ? ' (half day)' : ''}</b> · ${dateFmt(l.from)}${l.to !== l.from ? ' – ' + dateFmt(l.to) : ''} · ${num(l.days)} day(s)</div>
         <div class="muted">“${esc(l.reason)}”</div>
         <div class="small muted">Balance: CL ${num(e.leaveBal.CL)} · SL ${num(e.leaveBal.SL)} · EL ${num(e.leaveBal.EL)}</div>
@@ -694,7 +759,7 @@
       </div>
       <p class="small muted">${list.length} employee(s)</p>
       <div class="people">${list.map(e => `<button class="person" data-act="emp" data-id="${e.id}" data-q="${esc((e.name + ' ' + e.code + ' ' + e.designation + ' ' + e.dept).toLowerCase())}">
-        <div class="av">${esc(initials(e.name))}</div><div class="meta"><b>${esc(e.name)}</b><small>${esc(e.designation)} · ${esc(e.code)}</small><small>${esc(projName(e.projectId))} · ${esc(siteName(e.siteId))}</small></div>
+        ${avatar(e)}<div class="meta"><b>${esc(e.name)}</b><small>${esc(e.designation)} · ${esc(e.code)}</small><small>${esc(projName(e.projectId))} · ${esc(siteName(e.siteId))}</small></div>
         ${e.status !== 'Active' ? badge('Exited', 'bad') : ''}</button>`).join('') || '<div class="empty">No employees.</div>'}</div>`;
   };
   function empDetail(id) {
@@ -711,8 +776,9 @@
       est = `<h3 class="mt">Salary (monthly, full attendance)</h3>${kv([['Basic', inr(e.salary.basic)], ['HRA', inr(e.salary.hra)], ['Conveyance', inr(e.salary.conveyance)], ['Special allowance', inr(e.salary.special)], ['Fixed gross', inr(fg)],
         ['PF (employee)', inr(pf)], ['ESIC (employee)', es ? inr(es) : 'Not applicable'], ['Professional tax', inr(pt)], ['TDS estimate', inr(tds)], ['Estimated take-home', inr(fg - pf - es - pt - tds - (+e.otherDed || 0))]])}`;
     }
-    modal(e.name, `<div class="row mb"><div class="av">${esc(initials(e.name))}</div><div><b>${esc(e.designation)}</b><div class="muted small">${esc(e.code)} · ${esc(e.dept)}</div></div>
+    modal(e.name, `<div class="row mb">${avatar(e, 'lg')}<div class="grid" style="gap:6px"><div><b>${esc(e.designation)}</b><div class="muted small">${esc(e.code)} · ${esc(e.dept)}</div></div>${photoControls(e)}</div>
         <span class="sp"></span>${badge(e.status, e.status === 'Active' ? 'ok' : 'bad')}</div>
+      <div class="row mb"><button class="btn sec sm" data-act="org" data-id="${e.id}">${icon('users')}Show in hierarchy</button></div>
       <h3>Work</h3>${kv([['Project', esc(projName(e.projectId))], ['Location', esc(siteName(e.siteId))], ['Reports to', esc(mgr?.name || '–')], ['Joined', dateFmt(e.doj)], ['Exit date', e.dol ? dateFmt(e.dol) : '–'], ['Login', user ? esc(user.username) + ' · ' + ROLE[user.role] : 'None']])}
       <h3 class="mt">Contact</h3>${kv([['Phone', esc(e.phone || '–')], ['Email', esc(e.email || '–')], ['Date of birth', e.dob ? dateFmt(e.dob) : '–'], ['Gender', e.gender === 'F' ? 'Female' : 'Male']])}
       <h3 class="mt">Statutory & bank</h3>${kv([['PAN', esc(bank ? e.pan || '–' : mask(e.pan))], ['UAN (PF)', esc(e.uan || '–')], ['ESIC number', esc(e.esicNo || '–')], ['Aadhaar (last 4)', esc(e.aadhaarLast4 || '–')], ['PT state', esc(e.state)],
@@ -1062,9 +1128,9 @@
     return `<div class="head"><h1>My profile</h1></div>
       ${me.user.mustChange ? '<div class="note warn mb">Please choose your own password before you continue.</div>' : ''}
       <div class="grid g2">
-        <div class="card">${e ? `<div class="row mb"><div class="av">${esc(initials(e.name))}</div><div><b>${esc(e.name)}</b><div class="small muted">${esc(e.designation)} · ${esc(e.code)}</div></div></div>
+        <div class="card">${e ? `<div class="row mb">${avatar(e, 'xl')}<div class="grid" style="gap:8px"><div><b style="font-size:18px">${esc(e.name)}</b><div class="small muted">${esc(e.designation)} · ${esc(e.code)}</div></div>${photoControls(e)}</div></div>
           <p style="margin:0">${esc(projName(e.projectId))} · ${esc(siteName(e.siteId))}<br>Joined ${dateFmt(e.doj)}<br>${esc(e.phone)} · ${esc(e.email)}</p>
-          <button class="btn sec mt" data-act="emp" data-id="${e.id}">See full record</button>` : '<p>This login is not linked to an employee record.</p>'}
+          <div class="row mt"><button class="btn" data-act="org" data-id="${e.id}">${icon('users')}My hierarchy</button><button class="btn sec" data-act="emp" data-id="${e.id}">See full record</button></div>` : '<p>This login is not linked to an employee record.</p>'}
           <p class="small muted mt">Signed in as <b>${esc(me.user.username)}</b> · ${ROLE[me.user.role]}. To correct your details, ask HR.</p></div>
         <form class="card form" data-form="pw"><h2>Change password</h2>
           <input type="text" name="username" value="${esc(me.user.username)}" autocomplete="username" hidden>
@@ -1081,6 +1147,13 @@
   const A = {
     close: () => closeModal(),
     logout: () => logout(),
+    menu: () => toggleMenu(),
+    org: el => { toggleMenu(false); orgChart(el.dataset.id); },
+    photodel: async el => {
+      const e = empById(el.dataset.id);
+      if (!canEditPhoto(e) || !(await ask('Remove photo', `<p>Remove ${esc(e.name)}'s photo? Their initials will show instead.</p>`, { okText: 'Remove' }))) return;
+      delete e.photo; DB.save(); log('Photo removed', e.code, ''); render(); toast('Photo removed');
+    },
     more: () => $('#drawer').classList.add('open'),
     set: el => setState(el.dataset.s, el.dataset.k, el.dataset.val),
     dl: el => { const x = EXPORTS[el.dataset.key]; download(x.filename, x.text); },
@@ -1241,6 +1314,19 @@
   }
 
   const CHG = {
+    photo: async el => {
+      const e = empById(el.dataset.id), file = el.files[0];
+      el.value = '';
+      if (!canEditPhoto(e)) return toast('Not allowed');
+      try {
+        e.photo = await readPhoto(file);
+        DB.save(); log('Photo updated', e.code, Math.round(e.photo.length / 1024) + ' KB');
+        if (me.emp && me.emp.id === e.id) me.emp = e;
+        const reopen = $('#modal') && !$('#modal').dataset.org ? e.id : null;
+        render(); toast('Photo saved');
+        if (reopen) empDetail(reopen);
+      } catch (err) { toast(err.message); }
+    },
     set: el => setState(el.dataset.s, el.dataset.k, el.value),
     psite: el => { PS.site = el.value; const p = D().projects.find(x => x.siteId === el.value); if (p) PS.proj = p.id; render(); },
     pproj: el => { PS.proj = el.value; },
@@ -1404,13 +1490,15 @@
   /* ---------- wiring ---------- */
   document.addEventListener('click', e => {
     if (e.target.id === 'drawer') { e.target.classList.remove('open'); return; }
+    const um = $('#umenu');
+    if (um && !um.hidden && !e.target.closest('#umenu') && !e.target.closest('.mebtn')) toggleMenu(false);
     const el = e.target.closest('[data-act]');
     if (!el || !me) return;
     const fn = A[el.dataset.act];
     if (fn) { e.preventDefault(); fn(el, e); }
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { closeModal(); $('#drawer')?.classList.remove('open'); }
+    if (e.key === 'Escape') { toggleMenu(false); closeModal(); $('#drawer')?.classList.remove('open'); }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.cal .c[data-act]')) { e.preventDefault(); e.target.click(); }
   });
   document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el && me && CHG[el.dataset.change]) CHG[el.dataset.change](el); });
