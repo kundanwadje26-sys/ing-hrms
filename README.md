@@ -40,12 +40,23 @@ Before going live: **Audit & backup → Remove demo data**, then **Settings → 
 
 ---
 
-## Put it on GitHub Pages (about 5 minutes)
+## Put it on GitHub Pages — automatic
 
-1. Create a GitHub account if you don't have one, then click **New repository**. Name it e.g. `ing-hrms`. It can be **Private** only on a paid GitHub plan with Pages; otherwise choose **Public** (the code is public, the data is not — it stays in each user's browser).
-2. On the new repository page click **uploading an existing file**, drag in **all the files and folders from this zip** (`index.html`, `css/`, `js/`, `icon.svg`, `manifest.webmanifest`, `.nojekyll`, `README.md`, `tests/`), and click **Commit changes**.
-3. Go to **Settings → Pages**. Under *Build and deployment* choose **Deploy from a branch**, branch **main**, folder **/ (root)**, and **Save**.
-4. After a minute the page shows your link, e.g. `https://<your-username>.github.io/ing-hrms/`. Open it on a phone.
+Use **Publish-ING-HRMS.bat** (Windows), kept outside this zip.
+
+1. Put the .bat file anywhere, e.g. on your Desktop.
+2. **Drag the ING-HRMS zip onto the .bat file.**
+3. First time only, it will:
+   - install **Git** and **GitHub CLI** if they are missing (then ask you to run it again once),
+   - open the browser so you can **sign in to GitHub**,
+   - create the repository **`ing-hrms`** in your account.
+4. It pushes the files and sets GitHub Pages to publish from branch `main`. The site is live in about 1–2 minutes at
+   `https://<your-github-username>.github.io/ing-hrms/`
+
+**Every later update:** get the new zip, drag it onto the same .bat file. That's all — the live site updates by itself
+(GitHub Pages republishes the `main` branch on every push). Run `node tests/payroll.test.js` before sending a new zip.
+
+The repository is created as **public** (free GitHub Pages needs that). Only the program code is public — employee data stays in each user's browser in Phase 1.
 
 GitHub Pages is served over **HTTPS**, which phones require before they share GPS location.
 
